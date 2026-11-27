@@ -1,3 +1,4 @@
+mod audio_gen;
 mod history_manager;
 
 use anyhow::Result;
@@ -17,20 +18,8 @@ async fn main() -> Result<()> {
     let stream = DeviceSinkBuilder::open_default_sink()?;
     let player = Player::connect_new(stream.mixer());
 
-    let client = Client::new();
-    let response = client
-        .post("http://localhost:8880/v1/audio/speech")
-        .json(&serde_json::json!({
-            "model": "kokoro",
-            "input": "Hello, world! This is a test.",
-            "voice": "af_bella(3)+af_jessica(1)",
-            "response_format": "wav",
-            "speed": 1.22,
-        }))
-        .send()
-        .await?
-        .error_for_status()?;
-    let audio_bytes = response.bytes().await?;
+    let audio_generator = audio_gen::AudioGen::new(audio_gen::Character::Nature);
+    let audio_bytes = audio_generator.generate("And after a brief period of uncertainty, the build has completed successfully. The task is now complete. A satisfying conclusion.").await?;
 
     let audio = Decoder::try_from(Cursor::new(audio_bytes))?;
     player.append(audio);
