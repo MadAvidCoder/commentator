@@ -3,11 +3,10 @@ mod history_manager;
 use anyhow::Result;
 use crossterm::terminal;
 use history_manager::History;
-use portable_pty::{CommandBuilder, PtySize, PtySystem, native_pty_system};
+use portable_pty::{CommandBuilder, PtySize, native_pty_system};
 use std::{
     io::{self, Read, Write},
     sync::{Arc, Mutex},
-    thread,
     time::{Duration, Instant},
 };
 
@@ -79,6 +78,7 @@ fn main() -> Result<()> {
             if last_reported.elapsed() < Duration::from_secs(10) {
                 continue;
             }
+            
             last_reported = Instant::now();
 
             let Ok(history) = history_reader.lock() else {
@@ -90,6 +90,8 @@ fn main() -> Result<()> {
             if last_output.elapsed() > Duration::from_secs(5) {
                 continue;
             }
+
+            eprintln!("{}", history.snapshot())
 
             // send to ai for commentary
         }
