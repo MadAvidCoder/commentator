@@ -5,7 +5,6 @@ use anyhow::Result;
 use crossterm::terminal;
 use history_manager::History;
 use portable_pty::{CommandBuilder, PtySize, native_pty_system};
-use reqwest::Client;
 use rodio::{Decoder, DeviceSinkBuilder, Player};
 use std::{
     io::{self, Cursor, Read, Write},
@@ -19,107 +18,104 @@ async fn main() -> Result<()> {
     let player = Player::connect_new(stream.mixer());
 
     let audio_generator = audio_gen::AudioGen::new(audio_gen::Character::Nature);
-    let audio_bytes = audio_generator.generate("And after a brief period of uncertainty, the build has completed successfully. The task is now complete. A satisfying conclusion.").await?;
 
-    let audio = Decoder::try_from(Cursor::new(audio_bytes))?;
-    player.append(audio);
+    let (cols, rows) = terminal::size()?;
+    let pair = native_pty_system().openpty(PtySize {
+        rows,
+        cols,
+        pixel_width: 0,
+        pixel_height: 0,
+    })?;
 
-    player.sleep_until_end();
+    let mut child = pair
+        .slave
+        .spawn_command(CommandBuilder::new("powershell"))?;
 
-    // let (cols, rows) = terminal::size()?;
-    // let pair = native_pty_system().openpty(PtySize {
-    //     rows,
-    //     cols,
-    //     pixel_width: 0,
-    //     pixel_height: 0,
-    // })?;
+    let mut reader = pair.master.try_clone_reader()?;
+    let mut writer = pair.master.take_writer()?;
+    terminal::enable_raw_mode()?;
 
-    // let mut child = pair
-    //     .slave
-    //     .spawn_command(CommandBuilder::new("powershell"))?;
+    let history = Arc::new(Mutex::new(History::default()));
 
-    // let mut reader = pair.master.try_clone_reader()?;
-    // let mut writer = pair.master.take_writer()?;
-    // terminal::enable_raw_mode()?;
+    let input = std::thread::spawn(move || -> Result<()> {
+        let mut stdin = io::stdin().lock();
+        let mut buffer = [0u8; 4096];
+        loop {
+            match stdin.read(&mut buffer) {
+                Ok(0) => break,
+                Ok(n) => {
+                    let data = &buffer[..n];
+                    writer.write_all(data)?;
+                    writer.flush()?;
+                }
+                Err(e) => return Err(e.into()),
+            }
+        }
+        Ok(())
+    });
 
-    // let history = Arc::new(Mutex::new(History::default()));
+    let history_forout = Arc::clone(&history);
+    let output = std::thread::spawn(move || -> Result<()> {
+        let mut stdout = io::stdout().lock();
+        let mut buffer = [0u8; 4096];
 
-    // let input = std::thread::spawn(move || -> Result<()> {
-    //     let mut stdin = io::stdin().lock();
-    //     let mut buffer = [0u8; 4096];
-    //     loop {
-    //         match stdin.read(&mut buffer) {
-    //             Ok(0) => break,
-    //             Ok(n) => {
-    //                 let data = &buffer[..n];
-    //                 writer.write_all(data)?;
-    //                 writer.flush()?;
-    //             }
-    //             Err(e) => return Err(e.into()),
-    //         }
-    //     }
-    //     Ok(())
-    // });
+        loop {
+            match reader.read(&mut buffer) {
+                Ok(0) => break,
+                Ok(n) => {
+                    let data = &buffer[..n];
+                    stdout.write_all(data)?;
+                    stdout.flush()?;
 
-    // let history_forout = Arc::clone(&history);
-    // let output = std::thread::spawn(move || -> Result<()> {
-    //     let mut stdout = io::stdout().lock();
-    //     let mut buffer = [0u8; 4096];
+                    if let Ok(mut obs) = history_forout.lock() {
+                        obs.process(data);
+                    }
+                }
+                Err(e) => return Err(e.into()),
+            }
+        }
+        Ok(())
+    });
 
-    //     loop {
-    //         match reader.read(&mut buffer) {
-    //             Ok(0) => break,
-    //             Ok(n) => {
-    //                 let data = &buffer[..n];
-    //                 stdout.write_all(data)?;
-    //                 stdout.flush()?;
+    let history_reader = Arc::clone(&history);
 
-    //                 if let Ok(mut obs) = history_forout.lock() {
-    //                     obs.process(data);
-    //                 }
-    //             }
-    //             Err(e) => return Err(e.into()),
-    //         }
-    //     }
-    //     Ok(())
-    // });
+    let monitor: tokio::task::JoinHandle<Result<()>> = tokio::spawn(async move {
+        let mut last_sent = String::new();
+        loop {
+            tokio::time::sleep(Duration::from_millis(500)).await;
 
-    // let history_reader = Arc::clone(&history);
+            let last = {
+                let Ok(history) = history_reader.lock() else {
+                    continue;
+                };
 
-    // let monitor = std::thread::spawn(move || {
-    //     let mut last_reported = Instant::now();
-    //     loop {
-    //         std::thread::sleep(Duration::from_millis(500));
-    //         if last_reported.elapsed() < Duration::from_secs(10) {
-    //             continue;
-    //         }
+                history
+                    .lines
+                    .iter()
+                    .last()
+                    .cloned()
+                    .unwrap_or(String::default())
+            };
+            if last != last_sent {
+                last_sent = last.clone();
+            } else {
+                continue;
+            }
 
-    //         last_reported = Instant::now();
+            let audio_bytes: bytes::Bytes = audio_generator.generate(&last).await?;
+            let audio = Decoder::try_from(Cursor::new(audio_bytes))?;
+            player.append(audio);
+        }
+    });
 
-    //         let Ok(history) = history_reader.lock() else {
-    //             continue;
-    //         };
-    //         let Some(last_output) = history.last_output else {
-    //             continue;
-    //         };
-    //         if last_output.elapsed() > Duration::from_secs(5) {
-    //             continue;
-    //         }
+    let child_exit_status = tokio::task::spawn_blocking(move || child.wait()).await?;
 
-    //         eprintln!("{}", history.snapshot())
+    terminal::disable_raw_mode()?;
+    input.join().unwrap()?;
+    output.join().unwrap()?;
+    monitor.abort();
 
-    //         // send to ai for commentary
-    //     }
-    // });
-
-    // let child_exit_status = child.wait()?;
-
-    // terminal::disable_raw_mode()?;
-    // input.join().unwrap()?;
-    // output.join().unwrap()?;
-    // monitor.thread().unpark();
-
-    // println!("\nExit Status: {:?}", child_exit_status);
+    println!("\nExit Status: {:?}", child_exit_status);
 
     Ok(())
 }
