@@ -9,7 +9,7 @@ use rodio::{Decoder, DeviceSinkBuilder, Player};
 use std::{
     io::{self, Cursor, Read, Write},
     sync::{Arc, Mutex},
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 #[tokio::main]
