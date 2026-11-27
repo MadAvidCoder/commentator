@@ -23,8 +23,9 @@ async fn main() -> Result<()> {
         .json(&serde_json::json!({
             "model": "kokoro",
             "input": "Hello, world! This is a test.",
-            "voice": "bm_george",
-            "response_format": "wav"
+            "voice": "af_bella(3)+af_jessica(1)",
+            "response_format": "wav",
+            "speed": 1.22,
         }))
         .send()
         .await?
