@@ -1,5 +1,6 @@
 mod audio_gen;
 mod history_manager;
+mod text_gen;
 
 use anyhow::Result;
 use crossterm::terminal;

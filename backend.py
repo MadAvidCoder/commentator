@@ -8,7 +8,30 @@ import json
 load_dotenv()
 
 API_KEY = os.getenv("API_KEY")
-URL = "https://ai.hackclub.com/proxy/v1/chat/completions"
+# URL = "https://ai.hackclub.com/proxy/v1/chat/completions"
+URL = "https://openrouter.ai/api/v1/chat/completions"
+
+PROMPT = """You are a live commentator narrating a developer's terminal session.
+
+PERSONA: {persona}
+
+RULES:
+- React to the command that was just entered.
+- Jokingly roast the developer if relevant, but don't be mean-spirited.
+- Be concise: one sentence, maximum 25 words.
+- Sound spontaneous, witty, and entertaining, not robotic.
+- Do not explain what a command does.
+- Do not give tutorials, advice, or troubleshooting steps.
+- Do not repeat the command verbatim.
+- Avoid generic reactions. Make the commentary specific to the command.
+- Don't invent results that haven't happened yet.
+- If the command is mundane, make a subtle dry observation instead of forcing excitement.
+- Output ONLY the spoken commentary. No labels, quotation marks, or formatting.
+"""
+
+NATURE_PERSONA = "NATURE persona: Narrate the terminal like a calm, witty David Attenborough-style nature documentary. Treat the developer, compiler, errors, and software as wildlife. Be observant, subtly dramatic, dry, and amusing."
+SPORTS_PERSONA = "HYPED SPORTS persona: Narrate the terminal like an extremely energetic sports/esports caster. Treat builds, errors, retries, and successes like competitive moments. Be riculously exciting, exaggerated, and funny."
+
 
 headers = {
     "Authorization": f"Bearer {API_KEY}",
@@ -18,23 +41,48 @@ headers = {
 app = FastAPI()
 
 @app.get("/get_commentary")
-async def get_commentary(event: str):
-    return StreamingResponse(get_commentary_inner(event), media_type="text/plain")
+async def get_commentary(event: str, persona: str = NATURE_PERSONA):
+    return StreamingResponse(get_commentary_inner(event, persona), media_type="text/plain")
 
-async def get_commentary_inner(event: str):
+async def get_commentary_inner(event: str, persona: str):
+    if persona.lower() == "sports":
+        persona = SPORTS_PERSONA
+    elif persona.lower() == "nature":
+        persona = NATURE_PERSONA
+    else:
+        persona = NATURE_PERSONA
+
     body = {
-        "model": "qwen/qwen3-32b",
+        # "model": "google/gemini-2.5-flash-lite",
+        "model": "openrouter/free",
         "messages": [
-            {"role": "user", "content": f"Tell me a joke about {event}"}
+            {
+                "role": "system",
+                "content": PROMPT.format(persona=persona)
+            },
+            {
+                "role": "user",
+                "content": f"The developer just entered: {event}"
+            }
         ],
-        "stream": True
+        "stream": True,
+        "max_tokens": 45,
+        "temperature": 0.9,
+        "reasoning": { "enabled": False }
     }
 
-    async with httpx.AsyncClient() as client:
+    async with httpx.AsyncClient(timeout=httpx.Timeout(
+        connect=15.0,
+        read=120.0,
+        write=30.0,
+        pool=30.0,
+    )) as client:
         async with client.stream("POST", URL, headers=headers, json=body) as response:
+            print(f"Response status code: {response.status_code}")
             response.raise_for_status()
 
             async for line in response.aiter_lines():
+                print(f"RAW: {line}")
                 if line:
                     if line.startswith("data: "):
                         data = line.split("data: ")[1]
