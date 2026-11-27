@@ -1,2 +1,3 @@
 /target
 /Kokoro-FastAPI
+.env
