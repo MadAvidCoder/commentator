@@ -14,6 +14,7 @@ use std::{
     sync::{Arc, Mutex},
     time::Duration,
 };
+use tokio::io::AsyncReadExt;
 use tokio::sync::mpsc;
 
 struct RawGuard;
@@ -40,7 +41,8 @@ struct Args {
 async fn main() -> Result<()> {
     let args = Args::parse();
 
-    let stream = DeviceSinkBuilder::open_default_sink()?;
+    let mut stream = DeviceSinkBuilder::open_default_sink()?;
+    stream.log_on_drop(false);
     let player = Player::connect_new(stream.mixer());
 
     let audio_generator = audio_gen::AudioGen::new(args.persona);
@@ -57,6 +59,7 @@ async fn main() -> Result<()> {
     let mut child = pair
         .slave
         .spawn_command(CommandBuilder::new("powershell"))?;
+    drop(pair.slave);
 
     let mut reader = pair.master.try_clone_reader()?;
     let mut writer = pair.master.take_writer()?;
@@ -69,15 +72,15 @@ async fn main() -> Result<()> {
     let history_forin = Arc::clone(&history);
 
     let shutdown_input = Arc::clone(&shutdown);
-    let _input = std::thread::spawn(move || -> Result<()> {
-        let mut stdin = io::stdin().lock();
+    let input: tokio::task::JoinHandle<anyhow::Result<()>> = tokio::spawn(async move {
+        let mut stdin = tokio::io::stdin();
         let mut buffer = [0u8; 4096];
 
         loop {
             if shutdown_input.load(Ordering::Relaxed) {
                 break;
             }
-            match stdin.read(&mut buffer) {
+            match stdin.read(&mut buffer).await {
                 Ok(0) => break,
                 Ok(n) => {
                     let data = &buffer[..n];
@@ -98,7 +101,7 @@ async fn main() -> Result<()> {
 
     let history_forout = Arc::clone(&history);
     let shutdown_output = Arc::clone(&shutdown);
-    let _output = std::thread::spawn(move || -> Result<()> {
+    let output = std::thread::spawn(move || -> Result<()> {
         let mut stdout = io::stdout().lock();
         let mut buffer = [0u8; 4096];
 
@@ -185,26 +188,20 @@ async fn main() -> Result<()> {
         }
     });
 
-    let mut child_wait = tokio::task::spawn_blocking(move || child.wait());
-
-    let child_exit_status = tokio::select! {
-        result = &mut child_wait => {
-            result??
-        }
-        _ = tokio::signal::ctrl_c() => {
-            println!("\nShutting down...");
-            child_wait.await??
-        }
-    };
+    let child_exit_status = tokio::task::spawn_blocking(move || child.wait()).await??;
 
     shutdown.store(true, Ordering::Relaxed);
 
     monitor.abort();
+    input.abort();
     audio_process.abort();
     let _ = monitor.await;
     let _ = audio_process.await;
+    let _ = input.await;
+    let _ = output.join();
 
-    println!("\nExit Status: {:?}", child_exit_status);
+    println!("\nExit Code: {:?}", child_exit_status.exit_code());
+    println!("Press any key to exit...");
 
     Ok(())
 }
