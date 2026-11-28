@@ -36,6 +36,8 @@ impl Drop for RawGuard {
 struct Args {
     #[arg(short, long, value_enum, default_value_t = audio_gen::Character::Nature, help = "Select the style for commentary generation")]
     persona: audio_gen::Character,
+    #[arg(long, help = "Disable background music")]
+    no_music: bool,
 }
 
 const NATURE_MUSIC: &[u8] = include_bytes!("music/nature.mp3");
@@ -50,21 +52,24 @@ async fn main() -> Result<()> {
     let player = Player::connect_new(stream.mixer());
 
     let music_player = Player::connect_new(stream.mixer());
-    let music = Decoder::try_from(Cursor::new(
-        if args.persona == audio_gen::Character::Nature {
-            NATURE_MUSIC
-        } else {
-            SPORTS_MUSIC
-        },
-    ))?;
 
-    music_player.append(music.repeat_infinite());
-    music_player.set_volume(if args.persona == audio_gen::Character::Nature {
-        0.10
-    } else {
-        0.035
-    });
-    music_player.play();
+    if !args.no_music {
+        let music = Decoder::try_from(Cursor::new(
+            if args.persona == audio_gen::Character::Nature {
+                NATURE_MUSIC
+            } else {
+                SPORTS_MUSIC
+            },
+        ))?;
+
+        music_player.append(music.repeat_infinite());
+        music_player.set_volume(if args.persona == audio_gen::Character::Nature {
+            0.10
+        } else {
+            0.035
+        });
+        music_player.play();
+    }
 
     let audio_generator = audio_gen::AudioGen::new(args.persona);
     let text_generator: text_gen::AIGen = text_gen::AIGen::new(args.persona);
@@ -212,7 +217,9 @@ async fn main() -> Result<()> {
     let _status = tokio::task::spawn_blocking(move || child.wait()).await??;
 
     shutdown.store(true, Ordering::Relaxed);
+
     drop(music_player);
+
     monitor.abort();
     input.abort();
     audio_process.abort();
