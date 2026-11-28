@@ -58,6 +58,9 @@ Then all of this is passed to an LLM to come up with funny commentary. Whatver t
 It supports two modes: either a very calm nature-doco style voice (think David Attenborough), or a hyped sports commentator. This will affect the style of commentary the LLM generates. Pass `--persona sports` or `--persona nature` to choose between them. (Nature is probably the better one ngl).
 
 It also features background music, to add to the nature documentary vibe/live high-energy sports field vibe. If you prefer not to have this, add `--no-music`.
+> Nature Music by <a href="https://pixabay.com/users/dailyvibe-57757171/?utm_source=link-attribution&utm_medium=referral&utm_campaign=music&utm_content=614466">Stan Kirion</a> from <a href="https://pixabay.com//?utm_source=link-attribution&utm_medium=referral&utm_campaign=music&utm_content=614466">Pixabay</a>
+>
+> Sports Music by <a href="https://pixabay.com/users/lnplusmusic-47631836/?utm_source=link-attribution&utm_medium=referral&utm_campaign=music&utm_content=597971">Andrii Poradovskyi</a> from <a href="https://pixabay.com/music//?utm_source=link-attribution&utm_medium=referral&utm_campaign=music&utm_content=597971">Pixabay</a>
 
 ## Disclaimer
 
