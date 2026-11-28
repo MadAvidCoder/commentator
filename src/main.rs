@@ -57,34 +57,15 @@ async fn main() -> Result<()> {
     let input = std::thread::spawn(move || -> Result<()> {
         let mut stdin = io::stdin().lock();
         let mut buffer = [0u8; 4096];
-        let mut command = String::new();
 
         loop {
             match stdin.read(&mut buffer) {
                 Ok(0) => break,
                 Ok(n) => {
                     let data = &buffer[..n];
-                    for &byte in data {
-                        match byte {
-                            b'\r' | b'\n' => {
-                                let cmd = command.trim().to_string();
-                                command.clear();
-                                if !cmd.is_empty()
-                                    && let Ok(mut history) = history_forin.lock()
-                                {
-                                    history.start_command(cmd);
-                                }
-                            }
-                            0x08 | 0x7f => {
-                                command.pop();
-                            }
-                            0x03 => {
-                                command.clear();
-                            }
-                            byte if byte.is_ascii() && !byte.is_ascii_control() => {
-                                command.push(byte as char);
-                            }
-                            _ => {}
+                    if let Ok(mut history) = history_forin.lock() {
+                        for &byte in data {
+                            history.capture_input(byte);
                         }
                     }
 
@@ -142,19 +123,25 @@ async fn main() -> Result<()> {
             }
             last_sent = Some(last.clone());
 
-            let text = text_generator
-                .generate(&format!(
-                    "Command: {}\nOutput:\n{}",
-                    last.command, last.output
-                ))
-                .await?;
-            if text.trim() == "SKIP" {
-                continue;
-            }
+            let _ = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open("history.log")
+                .and_then(|mut file| writeln!(file, "{:#?}", last));
+            // let text = text_generator
+            //     .generate(&format!(
+            //         "Command: {}\nOutput:\n{}",
+            //         last.command, last.output
+            //     ))
+            //     .await?;
 
-            let audio_bytes: bytes::Bytes = audio_generator.generate(&text).await?;
-            let audio = Decoder::try_from(Cursor::new(audio_bytes))?;
-            player.append(audio);
+            // if text.trim() == "SKIP" {
+            //     continue;
+            // }
+
+            // let audio_bytes: bytes::Bytes = audio_generator.generate(&text).await?;
+            // let audio = Decoder::try_from(Cursor::new(audio_bytes))?;
+            // player.append(audio);
         }
     });
 

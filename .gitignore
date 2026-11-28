@@ -1,3 +1,4 @@
 /target
 /Kokoro-FastAPI
 .env
+*.log
