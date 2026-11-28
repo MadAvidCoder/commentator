@@ -1,6 +1,6 @@
 [package]
 name = "commentate"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 description = "A small program to provide live (and somewhat irritating) commentary on your terminal commands!"
 repository = "https://github.com/MadAvidCoder/commentator"
