@@ -52,15 +52,42 @@ async fn main() -> Result<()> {
     let _raw_guard = RawGuard::new()?;
 
     let history = Arc::new(Mutex::new(History::default()));
+    let history_forin = Arc::clone(&history);
 
     let input = std::thread::spawn(move || -> Result<()> {
         let mut stdin = io::stdin().lock();
         let mut buffer = [0u8; 4096];
+        let mut command = String::new();
+
         loop {
             match stdin.read(&mut buffer) {
                 Ok(0) => break,
                 Ok(n) => {
                     let data = &buffer[..n];
+                    for &byte in data {
+                        match byte {
+                            b'\r' | b'\n' => {
+                                let cmd = command.trim().to_string();
+                                command.clear();
+                                if !cmd.is_empty()
+                                    && let Ok(mut history) = history_forin.lock()
+                                {
+                                    history.start_command(cmd);
+                                }
+                            }
+                            0x08 | 0x7f => {
+                                command.pop();
+                            }
+                            0x03 => {
+                                command.clear();
+                            }
+                            byte if byte.is_ascii() && !byte.is_ascii_control() => {
+                                command.push(byte as char);
+                            }
+                            _ => {}
+                        }
+                    }
+
                     writer.write_all(data)?;
                     writer.flush()?;
                 }
@@ -96,7 +123,7 @@ async fn main() -> Result<()> {
     let history_reader = Arc::clone(&history);
 
     let monitor: tokio::task::JoinHandle<Result<()>> = tokio::spawn(async move {
-        let mut last_sent = String::new();
+        let mut last_sent: Option<history_manager::TerminalEvent> = None;
         loop {
             tokio::time::sleep(Duration::from_millis(500)).await;
 
@@ -105,20 +132,25 @@ async fn main() -> Result<()> {
                     continue;
                 };
 
-                history
-                    .lines
-                    .iter()
-                    .last()
-                    .cloned()
-                    .unwrap_or(String::default())
+                history.events.back().cloned()
             };
-            if last != last_sent {
-                last_sent = last.clone();
-            } else {
+            let Some(last) = last else {
+                continue;
+            };
+            if Some(&last) == last_sent.as_ref() {
                 continue;
             }
+            last_sent = Some(last.clone());
 
-            let text = text_generator.generate(&last).await?;
+            let text = text_generator
+                .generate(&format!(
+                    "Command: {}\nOutput:\n{}",
+                    last.command, last.output
+                ))
+                .await?;
+            if text.trim() == "SKIP" {
+                continue;
+            }
 
             let audio_bytes: bytes::Bytes = audio_generator.generate(&text).await?;
             let audio = Decoder::try_from(Cursor::new(audio_bytes))?;

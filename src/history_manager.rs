@@ -1,6 +1,8 @@
 use std::collections::VecDeque;
 use std::time::Instant;
 
+use crossterm::event;
+
 #[derive(Default, Debug)]
 struct AnsiCleaner {
     state: AnsiState,
@@ -82,53 +84,111 @@ impl AnsiCleaner {
     }
 }
 
+#[derive(Default, Debug, PartialEq, Clone)]
+pub struct TerminalEvent {
+    pub command: String,
+    pub output: String,
+    pub exit_status: Option<i32>,
+}
+
 #[derive(Default, Debug)]
 pub struct History {
-    pub lines: VecDeque<String>,
+    pub events: VecDeque<TerminalEvent>,
+    event_buffer: Option<TerminalEvent>,
     line_buffer: String,
-    pub last_output: Option<Instant>,
-    pub total_lines: u64,
     cleaner: AnsiCleaner,
 }
 
 impl History {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
     pub fn process(&mut self, data: &[u8]) {
         let cleaned = self.cleaner.process(data);
-        for char in cleaned.chars() {
-            match char {
+
+        for c in cleaned.chars() {
+            match c {
                 '\n' => {
-                    let line = self.line_buffer.trim().to_string();
-                    if !line.is_empty() {
-                        self.lines.push_back(line);
-                        self.total_lines += 1;
-                        if self.lines.len() > 30 {
-                            self.lines.pop_front();
-                        }
-                    }
-                    self.line_buffer.clear();
+                    let line = std::mem::take(&mut self.line_buffer);
+                    self.process_line(line);
                 }
                 '\r' => {}
-                '\x1b' => {}
                 c if !c.is_control() => {
                     self.line_buffer.push(c);
+                    if c == '>' && Self::is_powershell_prompt(&self.line_buffer) {
+                        self.line_buffer.clear();
+                        self.command_completed(None);
+                    }
                 }
                 _ => {}
             }
         }
-        self.last_output = Some(Instant::now());
     }
 
-    pub fn repeats(&self) -> usize {
-        let mut counter = 0;
-        for (i, line) in self.lines.iter().enumerate() {
-            if self.lines.iter().take(i).any(|prev| prev == line) {
-                counter += 1;
+    fn process_line(&mut self, line: String) {
+        let line = line.trim().to_string();
+        if Self::is_powershell_prompt(&line) {
+            self.command_completed(None);
+        } else {
+            self.add_output(&line);
+        }
+    }
+
+    pub fn start_command(&mut self, command: String) {
+        self.event_buffer = Some(TerminalEvent {
+            command,
+            output: String::new(),
+            exit_status: None,
+        });
+    }
+    pub fn snapshot(&self) -> String {
+        self.events
+            .iter()
+            .map(|event| format!("$ {}\n{}", event.command, event.output))
+            .collect::<Vec<_>>()
+            .join("\n\n")
+    }
+
+    fn is_powershell_prompt(line: &str) -> bool {
+        let line = line.trim();
+
+        line.starts_with("PS ") && line.ends_with('>') && !line.ends_with(">>")
+    }
+    fn add_output(&mut self, output: &str) {
+        if let Some(event) = &mut self.event_buffer {
+            if event.output.is_empty() && output == event.command.trim() {
+                return;
+            }
+            if !event.output.is_empty() {
+                event.output.push('\n');
+            }
+            match event.output.char_indices().nth(500) {
+                Some((idx, _)) => {
+                    event.output.push_str(&output[..idx]);
+                }
+                None => {
+                    event.output.push_str(output);
+                }
             }
         }
-        counter
     }
+    pub fn command_completed(&mut self, exit: Option<i32>) {
+        if let Some(mut event) = self.event_buffer.take() {
+            event.exit_status = exit;
 
-    pub fn snapshot(&self) -> String {
-        self.lines.iter().cloned().collect::<Vec<_>>().join("\n")
+            if event.output.lines().collect::<Vec<_>>().len() > 10 {
+                let lines = event.output.lines().collect::<Vec<_>>();
+                let mut shorter = lines[..3].join("/n");
+                shorter.push_str("\n...\n");
+                shorter.push_str(&lines[lines.len() - 7..].join("/n"));
+                event.output = shorter;
+            }
+
+            self.events.push_back(event);
+            if self.events.len() > 5 {
+                self.events.pop_front();
+            }
+        }
     }
 }
