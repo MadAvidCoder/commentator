@@ -179,9 +179,9 @@ impl History {
 
             if event.output.lines().collect::<Vec<_>>().len() > 10 {
                 let lines = event.output.lines().collect::<Vec<_>>();
-                let mut shorter = lines[..3].join("/n");
+                let mut shorter = lines[..3].join("\n");
                 shorter.push_str("\n...\n");
-                shorter.push_str(&lines[lines.len() - 7..].join("/n"));
+                shorter.push_str(&lines[lines.len() - 7..].join("\n"));
                 event.output = shorter;
             }
 
