@@ -69,7 +69,7 @@ async fn main() -> Result<()> {
     let history_forin = Arc::clone(&history);
 
     let shutdown_input = Arc::clone(&shutdown);
-    let input = std::thread::spawn(move || -> Result<()> {
+    let _input = std::thread::spawn(move || -> Result<()> {
         let mut stdin = io::stdin().lock();
         let mut buffer = [0u8; 4096];
 
@@ -98,7 +98,7 @@ async fn main() -> Result<()> {
 
     let history_forout = Arc::clone(&history);
     let shutdown_output = Arc::clone(&shutdown);
-    let output = std::thread::spawn(move || -> Result<()> {
+    let _output = std::thread::spawn(move || -> Result<()> {
         let mut stdout = io::stdout().lock();
         let mut buffer = [0u8; 4096];
 
