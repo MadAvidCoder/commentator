@@ -201,6 +201,7 @@ impl History {
     pub fn snapshot(&self) -> String {
         self.events
             .iter()
+            .take(self.events.len().saturating_sub(1))
             .map(|event| format!("$ {}\n{}", event.command, event.output))
             .collect::<Vec<_>>()
             .join("\n\n")

@@ -147,12 +147,12 @@ async fn main() -> Result<()> {
         loop {
             tokio::time::sleep(Duration::from_millis(500)).await;
 
-            let last = {
+            let (last, snapshot) = {
                 let Ok(history) = history_reader.lock() else {
                     continue;
                 };
 
-                history.events.back().cloned()
+                (history.events.back().cloned(), history.snapshot())
             };
             let Some(last) = last else {
                 continue;
@@ -170,8 +170,8 @@ async fn main() -> Result<()> {
 
             let Ok(text) = text_generator
                 .generate(&format!(
-                    "Command: {}\nOutput:\n{}",
-                    last.command, last.output
+                    "Recent Terminal History:\n{}\n\nLast Command: {}\nOLast Output:\n{}",
+                    snapshot, last.command, last.output
                 ))
                 .await
             else {
