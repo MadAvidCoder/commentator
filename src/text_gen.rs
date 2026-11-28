@@ -20,7 +20,7 @@ impl AIGen {
     pub async fn generate(&self, text: &str) -> Result<String> {
         Ok(self
             .client
-            .get("http://commentate.madavidcoder.hackclub.app/generate_commentary")
+            .get("http://commentate.madavidcoder.hackclub.app/get_commentary")
             .query(&[
                 ("event", text),
                 (
