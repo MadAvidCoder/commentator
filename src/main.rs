@@ -7,6 +7,7 @@ use clap::Parser;
 use crossterm::terminal;
 use history_manager::History;
 use portable_pty::{CommandBuilder, PtySize, native_pty_system};
+use rodio::Source;
 use rodio::{Decoder, DeviceSinkBuilder, Player};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::{
@@ -37,6 +38,9 @@ struct Args {
     persona: audio_gen::Character,
 }
 
+const NATURE_MUSIC: &[u8] = include_bytes!("music/nature.mp3");
+const SPORTS_MUSIC: &[u8] = include_bytes!("music/sport.mp3");
+
 #[tokio::main]
 async fn main() -> Result<()> {
     let args = Args::parse();
@@ -44,6 +48,23 @@ async fn main() -> Result<()> {
     let mut stream = DeviceSinkBuilder::open_default_sink()?;
     stream.log_on_drop(false);
     let player = Player::connect_new(stream.mixer());
+
+    let music_player = Player::connect_new(stream.mixer());
+    let music = Decoder::try_from(Cursor::new(
+        if args.persona == audio_gen::Character::Nature {
+            NATURE_MUSIC
+        } else {
+            SPORTS_MUSIC
+        },
+    ))?;
+
+    music_player.append(music.repeat_infinite());
+    music_player.set_volume(if args.persona == audio_gen::Character::Nature {
+        0.10
+    } else {
+        0.035
+    });
+    music_player.play();
 
     let audio_generator = audio_gen::AudioGen::new(args.persona);
     let text_generator: text_gen::AIGen = text_gen::AIGen::new(args.persona);
@@ -191,7 +212,7 @@ async fn main() -> Result<()> {
     let _status = tokio::task::spawn_blocking(move || child.wait()).await??;
 
     shutdown.store(true, Ordering::Relaxed);
-
+    drop(music_player);
     monitor.abort();
     input.abort();
     audio_process.abort();
