@@ -19,6 +19,7 @@ async fn main() -> Result<()> {
     let player = Player::connect_new(stream.mixer());
 
     let audio_generator = audio_gen::AudioGen::new(audio_gen::Character::Nature);
+    let text_generator: text_gen::AIGen = text_gen::AIGen::new(audio_gen::Character::Nature);
 
     let (cols, rows) = terminal::size()?;
     let pair = native_pty_system().openpty(PtySize {
@@ -103,7 +104,9 @@ async fn main() -> Result<()> {
                 continue;
             }
 
-            let audio_bytes: bytes::Bytes = audio_generator.generate(&last).await?;
+            let text = text_generator.generate(&last).await?;
+
+            let audio_bytes: bytes::Bytes = audio_generator.generate(&text).await?;
             let audio = Decoder::try_from(Cursor::new(audio_bytes))?;
             player.append(audio);
         }

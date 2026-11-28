@@ -1,8 +1,10 @@
+use std::any::Any;
+
 use crate::audio_gen::Character;
 use anyhow::Result;
 use reqwest::Client;
 
-struct AIGen {
+pub struct AIGen {
     client: Client,
     mode: Character,
 }
@@ -15,8 +17,8 @@ impl AIGen {
         }
     }
 
-    pub async fn generate(&self, text: &str) -> Result<bytes::Bytes> {
-        let response = self
+    pub async fn generate(&self, text: &str) -> Result<String> {
+        Ok(self
             .client
             .get("http://commentate.madavidcoder.hackclub.app/generate_commentary")
             .query(&[
@@ -30,9 +32,9 @@ impl AIGen {
                 ),
             ])
             .send()
-            .await?;
-
-        let bytes = response.bytes().await?;
-        Ok(bytes)
+            .await?
+            .error_for_status()?
+            .text()
+            .await?)
     }
 }
