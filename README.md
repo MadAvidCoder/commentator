@@ -38,7 +38,7 @@ Then you need to install the commentator app itself:
     > commentate
    ```
 
-This should enter a pseudoterminal which functions as normal, but passes all input/output to `commentate` for commentary to be generated.
+This should enter a pseudoterminal which functions just as normal, but mirrors everything from the input/output to `commentate` for commentary to be generated and spoken.
 
 ## About
 
@@ -46,12 +46,12 @@ This should enter a pseudoterminal which functions as normal, but passes all inp
 
 But I realised it could be even funnier if it instead gave live commentary constantly giving blow-by-blow recaps on what's happening and lightly roasting your mistakes. And then of course, I had to add a nature doco mode, which provides a very calm, and rather absurd, commentary on your terminal commands, as if they are an intriguing wild animal.
 
-Basically, it create a pseudoterminal session, so that the rust program can capture all command in and output without interfering with normal execution.
+Basically, it create a pseudoterminal session, so that the rust program can capture all the command in and output without interfering with normal execution.
 
-Then all of this is passed to an LLM to come up with funny commentary. Whatver the AI says is turned into speech, through kokoro.
+Then all of this is passed to an LLM to come up with funny commentary. Whatver the AI says is turned into speech, through kokoro (a speech generator).
 
 > [!NOTE]
-> Unforunately, the speech generator Kokoro, can be slow, depenending on your computer hardware. This means commentary might be delayed by upwards of 5seconds. Please be patient. I hope to improve this in the future.
+> Unforunately, the speech generator Kokoro, can be slow, depenending on your computer hardware. This means commentary might be delayed by upwards of 5seconds. Please be patient. I hope to improve this in the future, but for now you will have to live for it.
 
 ## Modes
 
