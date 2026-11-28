@@ -13,6 +13,19 @@ use std::{
     time::Duration,
 };
 
+struct RawGuard;
+impl RawGuard {
+    fn new() -> Result<Self> {
+        terminal::enable_raw_mode()?;
+        Ok(RawGuard)
+    }
+}
+impl Drop for RawGuard {
+    fn drop(&mut self) {
+        let _ = terminal::disable_raw_mode();
+    }
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     let stream = DeviceSinkBuilder::open_default_sink()?;
@@ -35,7 +48,8 @@ async fn main() -> Result<()> {
 
     let mut reader = pair.master.try_clone_reader()?;
     let mut writer = pair.master.take_writer()?;
-    terminal::enable_raw_mode()?;
+
+    let _raw_guard = RawGuard::new()?;
 
     let history = Arc::new(Mutex::new(History::default()));
 
@@ -114,7 +128,6 @@ async fn main() -> Result<()> {
 
     let child_exit_status = tokio::task::spawn_blocking(move || child.wait()).await?;
 
-    terminal::disable_raw_mode()?;
     input.join().unwrap()?;
     output.join().unwrap()?;
     monitor.abort();
