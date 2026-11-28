@@ -1,5 +1,9 @@
 # Terminal Commentator
 
+https://github.com/user-attachments/assets/238a7289-5e5f-43c5-84ab-1f3815bfefe1
+
+<sup>**Make sure to turn your audio on!!** _(And dw about the laggy video - blame my gpu...)_</sup>
+
 **This is a small Rust-based program that provides (mildly infuriating) live sports-style commentary as you code, ensuring you always remain fully aware of the fact your builds keep failing**
 
 ## Setup
