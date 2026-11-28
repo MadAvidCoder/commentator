@@ -188,7 +188,7 @@ async fn main() -> Result<()> {
         }
     });
 
-    let child_exit_status = tokio::task::spawn_blocking(move || child.wait()).await??;
+    let _status = tokio::task::spawn_blocking(move || child.wait()).await??;
 
     shutdown.store(true, Ordering::Relaxed);
 
@@ -200,8 +200,7 @@ async fn main() -> Result<()> {
     let _ = input.await;
     let _ = output.join();
 
-    println!("\nExit Code: {:?}", child_exit_status.exit_code());
-    println!("Press any key to exit...");
+    println!("Powershell process ended. Press any key to return to a normal shell.");
 
     Ok(())
 }
