@@ -123,25 +123,26 @@ async fn main() -> Result<()> {
             }
             last_sent = Some(last.clone());
 
-            let _ = std::fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open("history.log")
-                .and_then(|mut file| writeln!(file, "{:#?}", last));
-            // let text = text_generator
-            //     .generate(&format!(
-            //         "Command: {}\nOutput:\n{}",
-            //         last.command, last.output
-            //     ))
-            //     .await?;
+            // let _ = std::fs::OpenOptions::new()
+            //     .create(true)
+            //     .append(true)
+            //     .open("history.log")
+            //     .and_then(|mut file| writeln!(file, "{:#?}", last));
+            
+            let text = text_generator
+                .generate(&format!(
+                    "Command: {}\nOutput:\n{}",
+                    last.command, last.output
+                ))
+                .await?;
 
-            // if text.trim() == "SKIP" {
-            //     continue;
-            // }
+            if text.trim() == "SKIP" {
+                continue;
+            }
 
-            // let audio_bytes: bytes::Bytes = audio_generator.generate(&text).await?;
-            // let audio = Decoder::try_from(Cursor::new(audio_bytes))?;
-            // player.append(audio);
+            let audio_bytes: bytes::Bytes = audio_generator.generate(&text).await?;
+            let audio = Decoder::try_from(Cursor::new(audio_bytes))?;
+            player.append(audio);
         }
     });
 
