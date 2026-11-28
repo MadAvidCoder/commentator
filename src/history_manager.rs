@@ -1,7 +1,4 @@
 use std::collections::VecDeque;
-use std::time::Instant;
-
-use crossterm::event;
 
 #[derive(Default, Debug)]
 struct AnsiCleaner {
@@ -104,10 +101,6 @@ pub struct History {
 }
 
 impl History {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
     fn pop_last_word(s: &mut String) -> Option<String> {
         let trimmed_len = s.trim_end().len();
         s.truncate(trimmed_len);
@@ -204,6 +197,7 @@ impl History {
         });
         self.line_buffer.clear();
     }
+
     pub fn snapshot(&self) -> String {
         self.events
             .iter()
