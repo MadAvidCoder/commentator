@@ -36,9 +36,9 @@ impl AudioGen {
             .json(&serde_json::json!({
                 "model": "kokoro",
                 "input": input,
-                "voice": "af_bella(3)+af_jessica(1)",
+                "voice": "af_bella(3)+bm_george(2)+am_fenrir(1)",
                 "response_format": "wav",
-                "speed": 1.27,
+                "speed": 1.3,
             }))
             .send()
             .await?
