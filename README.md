@@ -44,7 +44,7 @@ Basically, it create a pseudoterminal session, so that the rust program can capt
 
 Then all of this is passed to an LLM to come up with funny commentary. Whatver the AI says is turned into speech, through kokoro.
 
-It supports two modes: either a very calm nature-doco style voice (think David Attenborough), or a hyped sports commentator. This will affect the style of commentary the LLM generates.
+It supports two modes: either a very calm nature-doco style voice (think David Attenborough), or a hyped sports commentator. This will affect the style of commentary the LLM generates. Pass `--persona sports` or `--persona nature` to choose between them. (Nature is probably the better one ngl).
 
 ## Disclaimer
 

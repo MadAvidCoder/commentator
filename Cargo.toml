@@ -1,7 +1,11 @@
 [package]
-name = "commentator"
+name = "commentate"
 version = "0.1.0"
 edition = "2024"
+description = "A small program to provide live (and somewhat irritating) commentary on your terminal commands!"
+repository = "https://github.com/MadAvidCoder/commentator"
+license = "AGPL-3.0-or-later"
+exclude = ["/backend.py"]
 
 [dependencies]
 anyhow = "1.0.105"
@@ -12,4 +16,9 @@ portable-pty = "0.9.0"
 reqwest = { version = "0.13.5", features = ["json", "query"] }
 rodio = { version = "0.23.0", features = ["playback"] }
 serde_json = "1.0.154"
-tokio = { version = "1.54.1", features = ["io-std", "macros", "rt-multi-thread", "signal"] }
+tokio = { version = "1.54.1", features = [
+    "io-std",
+    "macros",
+    "rt-multi-thread",
+    "signal",
+] }
