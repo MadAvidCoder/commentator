@@ -66,9 +66,9 @@ async def get_commentary_inner(event: str, persona: str):
             }
         ],
         "stream": True,
-        "max_tokens": 45,
+        # "max_tokens": 60,
         "temperature": 0.9,
-        "reasoning": { "enabled": False }
+        # "reasoning": { "enabled": False }
     }
 
     async with httpx.AsyncClient(timeout=httpx.Timeout(
@@ -79,7 +79,10 @@ async def get_commentary_inner(event: str, persona: str):
     )) as client:
         async with client.stream("POST", URL, headers=headers, json=body) as response:
             print(f"Response status code: {response.status_code}")
-            response.raise_for_status()
+            if response.status_code != 200:
+                error_body = await response.aread()
+                print("OpenRouter error:", error_body.decode())
+                return
 
             async for line in response.aiter_lines():
                 print(f"RAW: {line}")

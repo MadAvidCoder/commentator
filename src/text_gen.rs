@@ -22,7 +22,7 @@ impl AIGen {
             .query(&[
                 ("event", text),
                 (
-                    "mode",
+                    "persona",
                     match self.mode {
                         Character::Sports => "sports",
                         Character::Nature => "nature",

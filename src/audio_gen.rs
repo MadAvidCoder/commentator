@@ -1,8 +1,10 @@
 use bytes::Bytes;
 
 use anyhow::Result;
+use clap::ValueEnum;
 use reqwest::Client;
 
+#[derive(ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Character {
     Sports,
     Nature,
@@ -36,7 +38,7 @@ impl AudioGen {
                 "input": input,
                 "voice": "af_bella(3)+af_jessica(1)",
                 "response_format": "wav",
-                "speed": 1.22,
+                "speed": 1.27,
             }))
             .send()
             .await?

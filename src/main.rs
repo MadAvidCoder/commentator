@@ -3,6 +3,7 @@ mod history_manager;
 mod text_gen;
 
 use anyhow::Result;
+use clap::Parser;
 use crossterm::terminal;
 use history_manager::History;
 use portable_pty::{CommandBuilder, PtySize, native_pty_system};
@@ -26,13 +27,22 @@ impl Drop for RawGuard {
     }
 }
 
+#[derive(Parser, Debug)]
+#[command(version, about)]
+struct Args {
+    #[arg(short, long, value_enum, default_value_t = audio_gen::Character::Nature, help = "Select the style for commentary generation")]
+    persona: audio_gen::Character,
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
+    let args = Args::parse();
+
     let stream = DeviceSinkBuilder::open_default_sink()?;
     let player = Player::connect_new(stream.mixer());
 
-    let audio_generator = audio_gen::AudioGen::new(audio_gen::Character::Nature);
-    let text_generator: text_gen::AIGen = text_gen::AIGen::new(audio_gen::Character::Nature);
+    let audio_generator = audio_gen::AudioGen::new(args.persona);
+    let text_generator: text_gen::AIGen = text_gen::AIGen::new(args.persona);
 
     let (cols, rows) = terminal::size()?;
     let pair = native_pty_system().openpty(PtySize {
@@ -128,7 +138,7 @@ async fn main() -> Result<()> {
             //     .append(true)
             //     .open("history.log")
             //     .and_then(|mut file| writeln!(file, "{:#?}", last));
-            
+
             let text = text_generator
                 .generate(&format!(
                     "Command: {}\nOutput:\n{}",
