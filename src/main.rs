@@ -8,11 +8,13 @@ use crossterm::terminal;
 use history_manager::History;
 use portable_pty::{CommandBuilder, PtySize, native_pty_system};
 use rodio::{Decoder, DeviceSinkBuilder, Player};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::{
     io::{self, Cursor, Read, Write},
     sync::{Arc, Mutex},
     time::Duration,
 };
+use tokio::sync::mpsc;
 
 struct RawGuard;
 impl RawGuard {
@@ -61,14 +63,20 @@ async fn main() -> Result<()> {
 
     let _raw_guard = RawGuard::new()?;
 
+    let shutdown = Arc::new(AtomicBool::new(false));
+
     let history = Arc::new(Mutex::new(History::default()));
     let history_forin = Arc::clone(&history);
 
+    let shutdown_input = Arc::clone(&shutdown);
     let input = std::thread::spawn(move || -> Result<()> {
         let mut stdin = io::stdin().lock();
         let mut buffer = [0u8; 4096];
 
         loop {
+            if shutdown_input.load(Ordering::Relaxed) {
+                break;
+            }
             match stdin.read(&mut buffer) {
                 Ok(0) => break,
                 Ok(n) => {
@@ -89,11 +97,16 @@ async fn main() -> Result<()> {
     });
 
     let history_forout = Arc::clone(&history);
+    let shutdown_output = Arc::clone(&shutdown);
     let output = std::thread::spawn(move || -> Result<()> {
         let mut stdout = io::stdout().lock();
         let mut buffer = [0u8; 4096];
 
         loop {
+            if shutdown_output.load(Ordering::Relaxed) {
+                break;
+            }
+
             match reader.read(&mut buffer) {
                 Ok(0) => break,
                 Ok(n) => {
@@ -111,6 +124,19 @@ async fn main() -> Result<()> {
         Ok(())
     });
 
+    let (generated_tx, mut generated_rx) = mpsc::channel::<String>(4);
+
+    let audio_process = tokio::spawn(async move {
+        while let Some(text) = generated_rx.recv().await {
+            let Ok(audio_bytes) = audio_generator.generate(&text).await else {
+                continue;
+            };
+            let Ok(audio) = Decoder::try_from(Cursor::new(audio_bytes)) else {
+                continue;
+            };
+            player.append(audio);
+        }
+    });
     let history_reader = Arc::clone(&history);
 
     let monitor: tokio::task::JoinHandle<Result<()>> = tokio::spawn(async move {
@@ -139,28 +165,44 @@ async fn main() -> Result<()> {
             //     .open("history.log")
             //     .and_then(|mut file| writeln!(file, "{:#?}", last));
 
-            let text = text_generator
+            let Ok(text) = text_generator
                 .generate(&format!(
                     "Command: {}\nOutput:\n{}",
                     last.command, last.output
                 ))
-                .await?;
+                .await
+            else {
+                continue;
+            };
 
             if text.trim() == "SKIP" {
                 continue;
             }
 
-            let audio_bytes: bytes::Bytes = audio_generator.generate(&text).await?;
-            let audio = Decoder::try_from(Cursor::new(audio_bytes))?;
-            player.append(audio);
+            if generated_tx.send(text).await.is_err() {
+                continue;
+            }
         }
     });
 
-    let child_exit_status = tokio::task::spawn_blocking(move || child.wait()).await?;
+    let mut child_wait = tokio::task::spawn_blocking(move || child.wait());
 
-    input.join().unwrap()?;
-    output.join().unwrap()?;
+    let child_exit_status = tokio::select! {
+        result = &mut child_wait => {
+            result??
+        }
+        _ = tokio::signal::ctrl_c() => {
+            println!("\nShutting down...");
+            child_wait.await??
+        }
+    };
+
+    shutdown.store(true, Ordering::Relaxed);
+
     monitor.abort();
+    audio_process.abort();
+    let _ = monitor.await;
+    let _ = audio_process.await;
 
     println!("\nExit Status: {:?}", child_exit_status);
 
